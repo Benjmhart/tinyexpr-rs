@@ -1,0 +1,18 @@
+[package]
+name = "tinyexpr-rs"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+description = "Safe Rust port of codeplea's tinyexpr"
+license = "Zlib"
+publish = false
+
+[lib]
+name = "tinyexpr_rs"
+path = "src/lib.rs"
+
+[dependencies]
+
+[profile.release]
+codegen-units = 1
+lto = "thin"
