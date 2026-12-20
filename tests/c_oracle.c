@@ -60,6 +60,7 @@ int main(int argc, char **argv) {
         {"c2", c2, TE_CLOSURE2, &extra}, {"cell", cell, TE_CLOSURE1, cells},
     };
     if (argc != 2) return 2;
+    setvbuf(stdout, NULL, _IOLBF, 0);
     variables = strcmp(argv[1], "vars") == 0;
     if (!variables && strcmp(argv[1], "interp") != 0) return 2;
     while ((got = getline(&line, &cap, stdin)) >= 0) {
