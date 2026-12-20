@@ -185,4 +185,17 @@ fn differential_pow_from_right_unary_inside_parentheses() {
     );
 }
 
+#[test]
+fn differential_depth_limit_with_interleaved_suffixes() {
+    let expression = format!(
+        "{}-(1))+1&&0&&3+{}1{}{}",
+        "(".repeat(4),
+        "(".repeat(510),
+        ")".repeat(510),
+        ")".repeat(3),
+    );
+    let inputs = vec![expression.into_bytes()];
+    compare(CompileOptions::default(), "interp", &inputs);
+}
+
 use tinyexpr_rs::CompileOptions;
