@@ -172,4 +172,30 @@ fn differential_depth_boundaries() {
     }
 }
 
+#[test]
+fn differential_pow_from_right_unary_inside_parentheses() {
+    let inputs: Vec<Vec<u8>> = vec![b"((!12)^-3)".to_vec()];
+    compare(
+        CompileOptions {
+            pow_from_right: true,
+            natural_log: false,
+        },
+        "interp",
+        &inputs,
+    );
+}
+
+#[test]
+fn differential_depth_limit_with_interleaved_suffixes() {
+    let expression = format!(
+        "{}-(1))+1&&0&&3+{}1{}{}",
+        "(".repeat(4),
+        "(".repeat(510),
+        ")".repeat(510),
+        ")".repeat(3),
+    );
+    let inputs = vec![expression.into_bytes()];
+    compare(CompileOptions::default(), "interp", &inputs);
+}
+
 use tinyexpr_rs::CompileOptions;

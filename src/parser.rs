@@ -364,15 +364,33 @@ impl<'a, 'b> State<'a, 'b> {
                     self.next_token();
                 }
                 let result = self.list();
-                self.depth -= extra_depth;
-                let mut result = result?;
+                let mut result = match result {
+                    Ok(result) => {
+                        self.applied_unary = false;
+                        result
+                    }
+                    Err(error) => {
+                        self.depth -= extra_depth;
+                        return Err(error);
+                    }
+                };
                 for index in 0..closing {
                     if !matches!(self.token, Token::Close) {
+                        self.depth -= extra_depth.saturating_sub(index);
                         return Err(self.error());
                     }
                     self.next_token();
+                    if index < extra_depth {
+                        self.depth -= 1;
+                    }
                     if index + 1 < closing {
-                        result = self.list_suffix(result)?;
+                        result = match self.list_suffix(result) {
+                            Ok(result) => result,
+                            Err(error) => {
+                                self.depth -= extra_depth.saturating_sub(index + 1);
+                                return Err(error);
+                            }
+                        };
                     }
                 }
                 Ok(result)
