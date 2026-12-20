@@ -366,6 +366,7 @@ impl<'a, 'b> State<'a, 'b> {
                 let result = self.list();
                 self.depth -= extra_depth;
                 let mut result = result?;
+                self.applied_unary = false;
                 for index in 0..closing {
                     if !matches!(self.token, Token::Close) {
                         return Err(self.error());
