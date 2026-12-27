@@ -2,7 +2,6 @@
 
 mod common;
 use common::{MODES, compare};
-use tinyexpr_rs::CompileOptions;
 
 struct Rng(u64);
 impl Rng {
@@ -159,18 +158,30 @@ fn property_structured_expressions_and_mutations_match() {
 #[test]
 fn property_generated_variable_expressions_match() {
     let mut rng = Rng(0xc150_6d22_33ce);
+    let names = [
+        "x", "y", "f", "te_st", "sum0", "sum1", "sum2", "sum3", "sum4", "sum5", "sum6", "sum7",
+        "pure1", "impure1", "c0", "c1", "c2", "cell",
+    ];
     let inputs: Vec<Vec<u8>> = (0..400)
         .map(|_| {
             let left = expression(&mut rng, 2);
             let right = expression(&mut rng, 2);
-            let variable = ["x", "y", "f", "sum0", "sum1", "c0", "c1", "cell"][rng.below(8)];
+            let variable = names[rng.below(names.len())];
             let call = match variable {
-                "sum1" | "c1" => format!("{variable} {left}"),
+                "sum1" | "c1" | "pure1" | "impure1" => format!("{variable} ({left})"),
+                "sum2" | "c2" => format!("{variable}({left}, {right})"),
+                "sum3" => format!("sum3({left}, {right}, x)"),
+                "sum4" => format!("sum4({left}, {right}, x, y)"),
+                "sum5" => format!("sum5({left}, {right}, x, y, f)"),
+                "sum6" => format!("sum6({left}, {right}, x, y, f, te_st)"),
+                "sum7" => format!("sum7({left}, {right}, x, y, f, te_st, sum0)"),
                 "cell" => format!("cell {}", rng.below(5)),
                 _ => variable.into(),
             };
             format!("{call} + {right}").into_bytes()
         })
         .collect();
-    compare(CompileOptions::default(), "vars", &inputs);
+    for options in MODES {
+        compare(options, "vars", &inputs);
+    }
 }
