@@ -40,7 +40,7 @@ Consecutive opening parentheses and unary functions use iterative fast paths wit
 
 ## Test coverage
 
-Run everything with `cargo test -j 2` or `make test`. There are **24 Rust tests**, all passing on the reference machine.
+Run everything with `cargo test -j 2` or `make test`. There are **31 Rust tests**, all passing on the reference machine.
 
 ### Upstream smoke coverage
 
@@ -69,6 +69,8 @@ The `Makefile` builds four C oracles: default, `TE_POW_FROM_RIGHT`, `TE_NAT_LOG`
 - 500 structured expressions plus 500 character mutations in each mode (4,000 comparisons).
 - 400 generated variable/callback/closure expressions.
 - Upstream's independent 5,000-number smoke generator is also ported directly.
+
+`tests/audit_differential.rs` runs a fixed-seed differential fuzz suite of 62,000 cases against the C oracle (structured and mutated expressions in every mode, through every public entry point); the seed is printed on failure.
 
 This testing found and fixed two real edge cases: integer-negated logical results produce positive zero, and right/left power modes need distinct suffix handling during low-stack parenthesis parsing.
 
