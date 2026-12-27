@@ -153,11 +153,7 @@ fn differential_variables_callbacks_closures_and_purity() {
         "sum1(x)+f+y",
     ];
     let mut inputs: Vec<Vec<u8>> = cases.iter().map(|case| case.as_bytes().to_vec()).collect();
-    inputs.extend([
-        b"x+\xff".to_vec(),
-        b"x\0+y".to_vec(),
-        b"x+\0y".to_vec(),
-    ]);
+    inputs.extend([b"x+\xff".to_vec(), b"x\0+y".to_vec(), b"x+\0y".to_vec()]);
     for options in MODES {
         compare(options, "vars", &inputs);
     }
@@ -415,8 +411,8 @@ fn differential_all_24_builtins_and_smoke_grid() {
 
     // Full smoke.c test_functions grid (including NaN-producing arguments).
     let unary_builtins = [
-        "abs", "acos", "asin", "atan", "ceil", "cos", "cosh", "exp", "floor", "ln", "log",
-        "log10", "sin", "sinh", "sqrt", "tan", "tanh",
+        "abs", "acos", "asin", "atan", "ceil", "cos", "cosh", "exp", "floor", "ln", "log", "log10",
+        "sin", "sinh", "sqrt", "tan", "tanh",
     ];
     let mut x = -5.0f64;
     while x < 5.0 {

@@ -5,9 +5,7 @@ use std::io::Write;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::sync::OnceLock;
-use tinyexpr_rs::{
-    CompileOptions, Error, ErrorKind, Variable, compile_bytes_with_options, interp,
-};
+use tinyexpr_rs::{CompileOptions, Error, ErrorKind, Variable, compile_bytes_with_options, interp};
 
 pub const MODES: [CompileOptions; 4] = [
     CompileOptions {
