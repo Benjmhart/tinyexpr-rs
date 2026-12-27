@@ -5,7 +5,9 @@ use std::io::Write;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::sync::OnceLock;
-use tinyexpr_rs::{CompileOptions, Variable, compile_bytes_with_options, compile_with_options};
+use tinyexpr_rs::{
+    CompileOptions, Error, ErrorKind, Variable, compile_bytes_with_options, interp,
+};
 
 pub const MODES: [CompileOptions; 4] = [
     CompileOptions {
@@ -99,6 +101,27 @@ fn output(error: i32, constant: bool, first: f64, second: f64) -> String {
     )
 }
 
+pub fn assert_error_kind(error: &Error) {
+    if error.position == -1 {
+        assert_eq!(
+            error.kind,
+            ErrorKind::DepthLimit,
+            "expected DepthLimit for position -1, got {error:?}"
+        );
+    } else {
+        assert!(
+            error.position >= 1,
+            "expected position >= 1 for syntax error, got {error:?}"
+        );
+        assert_eq!(
+            error.kind,
+            ErrorKind::Syntax,
+            "expected Syntax for position {}, got {error:?}",
+            error.position
+        );
+    }
+}
+
 fn sum0(_: &[f64]) -> f64 {
     6.0
 }
@@ -112,7 +135,33 @@ fn pure1(args: &[f64]) -> f64 {
     args[0] + 0.5
 }
 
-fn run_variables(input: &str) -> String {
+fn left_sum(args: &[f64]) -> f64 {
+    let mut acc = args[0];
+    for &arg in &args[1..] {
+        acc += arg;
+    }
+    acc
+}
+fn ext_f0(_: &[f64]) -> f64 {
+    1.5
+}
+fn ext_f1(args: &[f64]) -> f64 {
+    args[0] * 2.5 + 0.25
+}
+fn ext_f2(args: &[f64]) -> f64 {
+    (args[0] + args[1]) * 1.5
+}
+fn sh_sin(args: &[f64]) -> f64 {
+    args[0] + 100.0
+}
+fn sh_log(args: &[f64]) -> f64 {
+    args[0] * 3.0
+}
+fn sh_pow(args: &[f64]) -> f64 {
+    args[0] - args[1]
+}
+
+fn run_variables(options: CompileOptions, input: &[u8]) -> String {
     let x = Cell::new(2.0);
     let y = Cell::new(3.0);
     let f = Cell::new(5.0);
@@ -143,8 +192,7 @@ fn run_variables(input: &str) -> String {
         Variable::function("c2", 2, false, &c2),
         Variable::function("cell", 1, false, &cell),
     ];
-    let _ = y;
-    match compile_with_options(input, &bindings, CompileOptions::default()) {
+    match compile_bytes_with_options(input, &bindings, options) {
         Ok(compiled) => {
             let constant = compiled.is_constant();
             let first = compiled.eval();
@@ -153,21 +201,162 @@ fn run_variables(input: &str) -> String {
             extra.set(10.0);
             output(0, constant, first, compiled.eval())
         }
-        Err(error) => output(error.position, false, f64::NAN, f64::NAN),
+        Err(error) => {
+            assert_error_kind(&error);
+            output(error.position, false, f64::NAN, f64::NAN)
+        }
+    }
+}
+
+fn run_vars_ext(options: CompileOptions, input: &[u8]) -> String {
+    let x = Cell::new(2.0);
+    let y = Cell::new(-3.5);
+    let z = Cell::new(0.0);
+    let negz = Cell::new(-0.0);
+    let frac = Cell::new(0.25);
+    let big = Cell::new(4294967295.0);
+    let nanv = Cell::new(f64::NAN);
+    let infv = Cell::new(f64::INFINITY);
+    let ninfv = Cell::new(f64::NEG_INFINITY);
+    let extra = Cell::new(0.5);
+    let const_ctx = 3.25f64;
+
+    let cl0 = |_: &[f64]| extra.get() + 1.5;
+    let cl1 = |args: &[f64]| extra.get() + args[0] * 2.0;
+    let cln = |args: &[f64]| {
+        let mut acc = extra.get();
+        for &arg in args {
+            acc += arg;
+        }
+        acc
+    };
+    let pcl0 = |_: &[f64]| const_ctx + 1.5;
+    let pcl1 = |args: &[f64]| const_ctx + args[0] * 2.0;
+    let pcln = |args: &[f64]| {
+        let mut acc = const_ctx;
+        for &arg in args {
+            acc += arg;
+        }
+        acc
+    };
+
+    let bindings = [
+        Variable::new("x", &x),
+        Variable::new("y", &y),
+        Variable::new("z", &z),
+        Variable::new("negz", &negz),
+        Variable::new("frac", &frac),
+        Variable::new("big", &big),
+        Variable::new("nanv", &nanv),
+        Variable::new("infv", &infv),
+        Variable::new("ninfv", &ninfv),
+        Variable::function("f0", 0, false, &ext_f0),
+        Variable::function("f1", 1, false, &ext_f1),
+        Variable::function("f2", 2, false, &ext_f2),
+        Variable::function("f3", 3, false, &left_sum),
+        Variable::function("f4", 4, false, &left_sum),
+        Variable::function("f5", 5, false, &left_sum),
+        Variable::function("f6", 6, false, &left_sum),
+        Variable::function("f7", 7, false, &left_sum),
+        Variable::function("pf0", 0, true, &ext_f0),
+        Variable::function("pf1", 1, true, &ext_f1),
+        Variable::function("pf2", 2, true, &ext_f2),
+        Variable::function("pf3", 3, true, &left_sum),
+        Variable::function("pf4", 4, true, &left_sum),
+        Variable::function("pf5", 5, true, &left_sum),
+        Variable::function("pf6", 6, true, &left_sum),
+        Variable::function("pf7", 7, true, &left_sum),
+        Variable::function("cl0", 0, false, &cl0),
+        Variable::function("cl1", 1, false, &cl1),
+        Variable::function("cl2", 2, false, &cln),
+        Variable::function("cl3", 3, false, &cln),
+        Variable::function("cl4", 4, false, &cln),
+        Variable::function("cl5", 5, false, &cln),
+        Variable::function("cl6", 6, false, &cln),
+        Variable::function("cl7", 7, false, &cln),
+        Variable::function("pcl0", 0, true, &pcl0),
+        Variable::function("pcl1", 1, true, &pcl1),
+        Variable::function("pcl2", 2, true, &pcln),
+        Variable::function("pcl3", 3, true, &pcln),
+        Variable::function("pcl4", 4, true, &pcln),
+        Variable::function("pcl5", 5, true, &pcln),
+        Variable::function("pcl6", 6, true, &pcln),
+        Variable::function("pcl7", 7, true, &pcln),
+    ];
+    match compile_bytes_with_options(input, &bindings, options) {
+        Ok(compiled) => {
+            let constant = compiled.is_constant();
+            let first = compiled.eval();
+            x.set(-4.25);
+            y.set(0.0);
+            z.set(-0.0);
+            negz.set(5.0);
+            frac.set(-1.75);
+            big.set(20.0);
+            nanv.set(1.5);
+            infv.set(f64::NEG_INFINITY);
+            ninfv.set(f64::NAN);
+            extra.set(-7.25);
+            output(0, constant, first, compiled.eval())
+        }
+        Err(error) => {
+            assert_error_kind(&error);
+            output(error.position, false, f64::NAN, f64::NAN)
+        }
+    }
+}
+
+fn run_shadow(options: CompileOptions, input: &[u8]) -> String {
+    let pi = Cell::new(10.0);
+    let e = Cell::new(-2.0);
+    let bindings = [
+        Variable::new("pi", &pi),
+        Variable::new("e", &e),
+        Variable::function("sin", 1, false, &sh_sin),
+        Variable::function("log", 1, true, &sh_log),
+        Variable::function("pow", 2, true, &sh_pow),
+    ];
+    match compile_bytes_with_options(input, &bindings, options) {
+        Ok(compiled) => {
+            let constant = compiled.is_constant();
+            let first = compiled.eval();
+            pi.set(20.0);
+            e.set(3.0);
+            output(0, constant, first, compiled.eval())
+        }
+        Err(error) => {
+            assert_error_kind(&error);
+            output(error.position, false, f64::NAN, f64::NAN)
+        }
     }
 }
 
 pub fn run_rust(options: CompileOptions, operation: &str, input: &[u8]) -> String {
-    if operation == "vars" {
-        return run_variables(std::str::from_utf8(input).unwrap());
-    }
-    match compile_bytes_with_options(input, &[], options) {
-        Ok(compiled) => {
-            let constant = compiled.is_constant();
-            let first = compiled.eval();
-            output(0, constant, first, first)
+    match operation {
+        "vars" => run_variables(options, input),
+        "vars_ext" => run_vars_ext(options, input),
+        "shadow" => run_shadow(options, input),
+        "te_interp" => {
+            let text = std::str::from_utf8(input).expect("te_interp expects valid UTF-8");
+            match interp(text) {
+                Ok(value) => output(0, false, value, value),
+                Err(error) => {
+                    assert_error_kind(&error);
+                    output(error.position, false, f64::NAN, f64::NAN)
+                }
+            }
         }
-        Err(error) => output(error.position, false, f64::NAN, f64::NAN),
+        _ => match compile_bytes_with_options(input, &[], options) {
+            Ok(compiled) => {
+                let constant = compiled.is_constant();
+                let first = compiled.eval();
+                output(0, constant, first, first)
+            }
+            Err(error) => {
+                assert_error_kind(&error);
+                output(error.position, false, f64::NAN, f64::NAN)
+            }
+        },
     }
 }
 
